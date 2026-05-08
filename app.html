@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>DOT Ethiopia App</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<script>
+if (localStorage.getItem("loggedIn") !== "true") {
+  window.location.href = "login.html";
+}
+</script>
+
+<button onclick="logout()" class="logout">Logout</button>
+
+<h1>🚚 DOT Ethiopia Broker System</h1>
+
+<h2>➕ Add Load</h2>
+<input id="from" placeholder="From">
+<input id="to" placeholder="To">
+<input id="goods" placeholder="Goods">
+<input id="price" placeholder="Price">
+<button onclick="addLoad()">Save Load</button>
+
+<hr>
+
+<h2>👷 Drivers</h2>
+<div id="driversList"></div>
+
+<input id="driverName" placeholder="Name">
+<input id="driverPhone" placeholder="Phone">
+<input id="driverTruck" placeholder="Truck">
+<button onclick="addDriver()">Add Driver</button>
+
+<hr>
+
+<h2>🔎 Search & Filter</h2>
+<input id="searchInput" placeholder="Search..." oninput="renderLoads()">
+
+<select id="statusFilter" onchange="renderLoads()">
+  <option value="all">All</option>
+  <option value="open">Open</option>
+  <option value="assigned">Assigned</option>
+  <option value="delivered">Delivered</option>
+</select>
+
+<hr>
+
+<h2>📦 Available Loads</h2>
+<div id="loadsList"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

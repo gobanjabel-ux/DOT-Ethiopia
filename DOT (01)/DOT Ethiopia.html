@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- saved from url=(0043)file:///C:/Users/Faati/Downloads/index.html -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<title>DOT Ethiopia</title>
+
+<style>
+body {
+    background: #0f172a;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+    margin-top: 100px;
+}
+
+.box {
+    background: #1e293b;
+    padding: 30px;
+    border-radius: 10px;
+    display: inline-block;
+}
+
+input {
+    display: block;
+    margin: 10px auto;
+    padding: 10px;
+    width: 200px;
+}
+
+button {
+    padding: 10px 20px;
+    background: green;
+    color: white;
+    border: none;
+}
+</style>
+
+</head>
+<body>
+
+<div class="box" id="loginBox" style="display: none;">
+    <h2>🔐 DOT Ethiopia Login</h2>
+
+    <input type="text" id="username" placeholder="Username">
+    <input type="password" id="password" placeholder="Password">
+
+    <button onclick="login()">Login</button>
+</div>
+
+<div class="box" id="homeBox" style="display: block;">
+    <h2>🚚 DOT Ethiopia System</h2>
+    <p>Baga nagaan dhuftan!</p>
+
+    <button onclick="logout()">Logout</button>
+</div>
+
+<script>
+function login() {
+    let u = document.getElementById("username").value;
+    let p = document.getElementById("password").value;
+
+    if (u === "dotadmin" && p === "1234") {
+        document.getElementById("loginBox").style.display = "none";
+        document.getElementById("homeBox").style.display = "block";
+    } else {
+        alert("Username or password dogoggora!");
+    }
+}
+
+function logout() {
+    document.getElementById("homeBox").style.display = "none";
+    document.getElementById("loginBox").style.display = "block";
+}
+</script>
+
+
+</body></html>

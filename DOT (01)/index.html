@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DOT Ethiopia</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <div class="container">
+
+    <div class="app-header">
+      <img src="logo.png" alt="DOT Ethiopia Logo" class="logo">
+
+      <div>
+        <h1>DOT Ethiopia</h1>
+        <p>Transport & Logistics System</p>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="card">
+        <h3>Total Drivers</h3>
+        <p id="totalDrivers">0</p>
+      </div>
+
+      <div class="card">
+        <h3>Total Loads</h3>
+        <p id="totalLoads">0</p>
+      </div>
+
+      <div class="card">
+        <h3>Assigned Loads</h3>
+        <p id="assignedLoads">0</p>
+      </div>
+    </div>
+
+    <h2>Drivers List</h2>
+
+    <input type="text" id="searchInput" placeholder="Search driver...">
+
+    <ul id="driversList"></ul>
+
+    <h3>Add Driver</h3>
+
+    <div class="form-row">
+      <input type="text" id="driverName" placeholder="Driver name">
+      <input type="text" id="truckNumber" placeholder="Truck number">
+      <button onclick="addDriver()">Add Driver</button>
+    </div>
+
+    <h3>Assign Load to Driver</h3>
+
+    <div class="form-row">
+      <select id="driverSelect"></select>
+
+      <select id="routeSelect">
+        <option>Addis Ababa → Djibouti</option>
+        <option>Addis Ababa → Jimma</option>
+        <option>Jimma → Addis Ababa</option>
+        <option>Jimma → Nekemte</option>
+        <option>Addis Ababa → Nekemte</option>
+        <option>Addis Ababa → Mizan</option>
+        <option>Addis Ababa → Asosa</option>
+        <option>Addis Ababa → Arbaminch</option>
+        <option>Addis Ababa → Gonder</option>
+        <option>Addis Ababa → Baherdar</option>
+      </select>
+
+      <button onclick="assignLoad()">Assign</button>
+    </div>
+
+    <h3>Assigned Loads</h3>
+
+    <ul id="loadsList"></ul>
+
+  </div>
+
+  <script type="module" src="app.js"></script>
+
+</body>
+</html>

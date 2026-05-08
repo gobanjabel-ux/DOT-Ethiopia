@@ -1,0 +1,166 @@
+body {
+  margin: 0;
+  background: linear-gradient(120deg, #07162f, #003bff);
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 20px;
+}
+
+.container {
+  max-width: 1000px;
+  background: rgba(255,255,255,0.12);
+  padding: 25px;
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 25px;
+}
+
+.logo {
+  width: 85px;
+  height: 85px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: white;
+  padding: 5px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 34px;
+}
+
+.app-header p {
+  margin: 5px 0 0;
+  color: #00ff66;
+  font-weight: bold;
+}
+
+h2, h3 {
+  margin-left: 5px;
+}
+
+.stats {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 25px;
+}
+
+.card {
+  background: rgba(255,255,255,0.14);
+  padding: 20px;
+  border-radius: 15px;
+  min-width: 180px;
+  text-align: center;
+}
+
+.card p {
+  font-size: 34px;
+  color: #00ff66;
+  font-weight: bold;
+  margin: 10px 0 0;
+}
+
+.form-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+input,
+select {
+  padding: 13px;
+  border: none;
+  border-radius: 12px;
+  margin: 6px 0;
+  min-width: 190px;
+}
+
+button {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 12px;
+  background: #00ff66;
+  color: black;
+  font-weight: bold;
+  cursor: pointer;
+  margin: 5px;
+}
+
+button:hover {
+  opacity: 0.85;
+}
+
+ul {
+  padding-left: 25px;
+}
+
+li {
+  margin: 16px 0;
+  line-height: 1.7;
+}
+
+/* PHONE SCREEN */
+@media (max-width: 600px) {
+  body {
+    padding: 10px;
+  }
+
+  .container {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .app-header {
+    gap: 10px;
+  }
+
+  .logo {
+    width: 65px;
+    height: 65px;
+  }
+
+  .app-header h1 {
+    font-size: 26px;
+  }
+
+  .app-header p {
+    font-size: 13px;
+  }
+
+  .stats {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card {
+    width: 100%;
+    min-width: unset;
+    padding: 15px;
+  }
+
+  .form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  input,
+  select,
+  button {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 6px 0;
+  }
+
+  li button {
+    width: auto;
+    display: inline-block;
+  }
+}
