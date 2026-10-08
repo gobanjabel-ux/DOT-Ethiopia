@@ -1,0 +1,769 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPS Tracker — DOTL Ethiopia</title>
+
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#22c55e">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="stylesheet" href="style.css?v=99">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+
+  <style>
+    #gpsMap{height:440px;width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.08);position:relative;z-index:1;}
+    .gps-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+    .gps-card{background:#1e293b;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:16px 18px;}
+    .gps-card-icon{font-size:20px;margin-bottom:6px;}
+    .gps-card-label{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;}
+    .gps-card-value{font-size:28px;font-weight:800;color:#f1f5f9;}
+    .pill{display:inline-block;font-size:10px;font-weight:700;border-radius:20px;padding:2px 9px;border:1px solid;}
+    .p-online{color:#34d399;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3);}
+    .p-busy{color:#fbbf24;background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.3);}
+    .p-offline{color:#f87171;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.3);}
+    .back-link{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;
+               color:#60a5fa;text-decoration:none;background:rgba(37,99,235,.12);
+               border:1px solid rgba(37,99,235,.3);padding:6px 14px;border-radius:8px;}
+    .back-link:hover{background:rgba(37,99,235,.22);}
+    .map-btn{font-size:11px;font-weight:700;padding:3px 10px;border-radius:6px;
+             border:1px solid rgba(37,99,235,.3);background:rgba(37,99,235,.14);color:#60a5fa;cursor:pointer;}
+    .dbg-box{background:#0f172a;border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:12px 16px;
+             font-size:11px;color:#94a3b8;font-family:monospace;margin-bottom:16px;white-space:pre-wrap;max-height:200px;overflow-y:auto;}
+    .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;
+           box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:gp 1.4s infinite;vertical-align:middle;margin-left:4px;}
+    @keyframes gp{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6);}70%{box-shadow:0 0 0 8px rgba(34,197,94,0);}100%{box-shadow:0 0 0 0 rgba(34,197,94,0);}}
+    #modeBanner{display:none;padding:8px 14px;border-radius:8px;border:1px solid;font-size:12px;font-weight:600;margin-bottom:12px;}
+  </style>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="i18n.js?v=302"></script>
+</head>
+<body>
+
+<div id="loadingOverlay" class="loading-overlay">
+  <div class="loading-spinner"></div>
+  <p class="loading-text" data-i18n="connecting">GPS Tracker — Connecting…</p>
+</div>
+
+<div class="main-content" style="margin-left:0!important;">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <a href="index.html" class="back-link" data-i18n="dashboard">← Dashboard</a>
+      <h1 style="margin-left:12px;" data-i18n="gps_page_title">📍 GPS Tracker</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span id="syncLabel" style="font-size:11px;color:#475569;"></span>
+      <span id="adminEmail" style="font-size:12px;color:#64748b;"></span>
+      <button onclick="logout()" class="logout-btn" data-i18n="logout">Logout</button>
+    </div>
+  </div>
+
+  <div class="page-body">
+
+    <!-- Debug panel (visible when errors occur) -->
+    <div id="debugBox" class="dbg-box" style="display:none;"></div>
+
+    <!-- Mode banner -->
+    <div id="modeBanner"></div>
+
+    <!-- Summary Cards -->
+    <div class="gps-grid">
+      <div class="gps-card">
+        <div class="gps-card-icon">🚛</div>
+        <div class="gps-card-label" data-i18n="kpi_total_drivers">Total Drivers</div>
+        <div class="gps-card-value" id="cTotal">—</div>
+      </div>
+      <div class="gps-card" style="border-color:rgba(34,197,94,.3);">
+        <div class="gps-card-icon">🟢</div>
+        <div class="gps-card-label" data-i18n="status_online">Online</div>
+        <div class="gps-card-value" id="cOnline" style="color:#34d399;">—</div>
+      </div>
+      <div class="gps-card" style="border-color:rgba(245,158,11,.3);">
+        <div class="gps-card-icon">🟡</div>
+        <div class="gps-card-label" data-i18n="status_busy">Busy</div>
+        <div class="gps-card-value" id="cBusy" style="color:#fbbf24;">—</div>
+      </div>
+      <div class="gps-card" style="border-color:rgba(239,68,68,.3);">
+        <div class="gps-card-icon">⚠️</div>
+        <div class="gps-card-label" data-i18n="gps_anomalies_kpi">GPS Anomalies</div>
+        <div class="gps-card-value" id="anomalyCount" style="color:#f87171;">—</div>
+      </div>
+    </div>
+
+    <!-- Map -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h2 class="section-title" style="margin:0;border:none;padding:0;" data-i18n="gps_live_map_title">🗺️ Live Fleet Map</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span id="zoomLabel" style="font-size:11px;color:#475569;"></span>
+        <button onclick="invalidateMap()" style="font-size:11px;font-weight:700;padding:5px 14px;border-radius:8px;
+          border:1px solid rgba(34,197,94,.3);background:rgba(34,197,94,.10);color:#34d399;cursor:pointer;">🔄 Refresh</button>
+      </div>
+    </div>
+    <div id="gpsMap"></div>
+
+    <!-- Table -->
+    <h2 class="section-title" style="margin-top:28px;" data-i18n="gps_driver_status">🚛 Driver GPS Status</h2>
+    <div class="table-wrapper">
+      <table class="report-table">
+        <thead><tr>
+          <th>#</th>
+          <th data-i18n="gps_col_name">Driver Name</th>
+          <th data-i18n="gps_col_truck">Truck Number</th>
+          <th data-i18n="wb_col_status">Status</th>
+          <th data-i18n="gps_col_speed">Speed</th>
+          <th data-i18n="gps_col_last_seen">Last Seen</th>
+          <th data-i18n="gps_col_coords">Coordinates</th>
+          <th data-i18n="gps_col_map">Map</th>
+        </tr></thead>
+        <tbody id="gpsBody">
+          <tr><td colspan="8" style="text-align:center;color:#64748b;padding:28px;"
+                data-i18n="gps_connecting">
+            Connecting to Firestore…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Anomaly note — content set dynamically by loadAnomalyCount() -->
+    <div id="anomalyNote" style="display:none;margin-top:16px;padding:10px 14px;border-radius:8px;
+      background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);font-size:12px;color:#f87171;"></div>
+
+  </div>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<script>
+/* ================================================================
+   gps.html — National GPS Tracker  v2.0
+   ─────────────────────────────────────────────────────────────
+   ARCHITECTURE: Two-mode rendering driven by map zoom level.
+
+   CLUSTER MODE  (zoom < 8 = country / regional scale)
+     Calls getFleetClusters CF.
+     Returns per-geohash-3-cell truck counts (no individual positions).
+     Server returns at most ~30 cluster objects for all of Ethiopia.
+     Designed for 500,000+ trucks — scales horizontally.
+     Renders Leaflet CircleMarker sized by truck count.
+
+   DETAIL MODE  (zoom >= 8 = city / route scale)
+     Calls getLiveFleetViewport CF with current map bounds.
+     Returns individual truck positions in that viewport only.
+     At zoom 8 the viewport is ~8-10 degrees — within the 14-degree limit.
+     Renders individual dot markers.
+
+   GPS DATA SOURCE: /gpsCurrent (written by ingestGpsUpdate CF).
+     NOT /gpsUpdates — that is a legacy direct-write path that may be empty.
+
+   GPS ANOMALIES (count shows as 2):
+     Recorded by validateGpsPoint() in ingestGpsUpdate when coordinates
+     fall outside Ethiopia bounds (LAT 3.4-15.0, LNG 33.0-48.0).
+     Caused by past test invocations of ingestGpsUpdate with invalid
+     coordinates (likely lat/lng = 0,0 or a non-Ethiopian test location).
+     These are permanent audit records — do not delete them.
+================================================================ */
+
+var ETH_CENTER   = [9.145, 40.4897];
+var CLUSTER_ZOOM = 8;  // zoom < 8 -> cluster mode; >= 8 -> detail mode
+
+/* ── Debug log ───────────────────────────────────────────────── */
+var _log = [];
+function dbg(msg) {
+  var ts   = new Date().toLocaleTimeString();
+  _log.push('[' + ts + '] ' + msg);
+  console.log('[GPS]', msg);
+  var box = document.getElementById('debugBox');
+  if (box) box.textContent = _log.slice(-30).join('\n');
+}
+function dbgError(msg, err) {
+  var box = document.getElementById('debugBox');
+  if (box) box.style.display = 'block';
+  dbg('ERROR ' + msg + ': ' + ((err && err.message) || String(err) || 'unknown'));
+}
+
+/* ── Auth guard ──────────────────────────────────────────────── */
+(function() {
+  var loggedIn  = localStorage.getItem('loggedIn');
+  var loginTime = Number(localStorage.getItem('loginTime') || 0);
+  var SESSION   = 8 * 60 * 60 * 1000;
+  if (!loggedIn || (loginTime && Date.now() - loginTime > SESSION)) {
+    localStorage.removeItem('loggedIn');
+    window.location.href = 'login.html';
+    return;
+  }
+  var el = document.getElementById('adminEmail');
+  if (el) el.textContent = localStorage.getItem('userEmail') || '';
+})();
+
+function logout() {
+  if (typeof auth !== 'undefined') auth.signOut().catch(function(){});
+  ['loggedIn','loginTime','userEmail','companyId','impersonating']
+    .forEach(function(k) { localStorage.removeItem(k); });
+  window.location.href = 'login.html';
+}
+
+/* ── Company context ─────────────────────────────────────────── */
+var _rawCo   = localStorage.getItem('companyId') || '';
+var COMPANY_ID = _rawCo.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 128) || null;
+dbg('COMPANY_ID: ' + (COMPANY_ID || 'null (super_admin, national view)'));
+
+function driversRef() {
+  return COMPANY_ID
+    ? db.collection('companies').doc(COMPANY_ID).collection('drivers')
+    : db.collection('drivers');
+}
+
+/* ── State ───────────────────────────────────────────────────── */
+var _drivers  = [];
+var _vpGps    = {};   // entityId -> vehicle data from getLiveFleetViewport
+var _map      = null;
+var _mapReady = false;
+
+var _clusterMarkers = {};  // geohash3 id -> L.CircleMarker
+var _vpMarkers      = {};  // entityId  -> L.Marker (detail mode)
+
+/* ── Helpers ─────────────────────────────────────────────────── */
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+                         .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function timeAgo(ts) {
+  if (!ts) return '--';
+  var d = ts.toDate ? ts.toDate() : new Date(ts);
+  if (isNaN(d.getTime())) return '--';
+  var secs = Math.round((Date.now() - d.getTime()) / 1000);
+  if (secs < 0)       return 'just now';
+  if (secs < 60)      return secs + 's ago';
+  if (secs < 3600)    return Math.round(secs / 60) + 'm ago';
+  if (secs < 86400)   return Math.round(secs / 3600) + 'h ago';
+  if (secs < 604800)  return Math.round(secs / 86400) + 'd ago';
+  if (secs < 2592000) return Math.round(secs / 604800) + 'w ago';
+  return Math.round(secs / 2592000) + 'mo ago';
+}
+function setCard(id, val) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = String(val);
+}
+function setSync(msg) {
+  var el = document.getElementById('syncLabel');
+  if (el) el.textContent = 'Synced: ' + msg + ' @ ' + new Date().toLocaleTimeString();
+}
+
+/* ── Cluster helpers ─────────────────────────────────────────── */
+function _clusterRadius(count) {
+  if (count >= 500) return 32;
+  if (count >= 100) return 24;
+  if (count >= 20)  return 18;
+  if (count >= 5)   return 14;
+  return 10;
+}
+function _clusterColor(count, liveCount) {
+  if (!count) return '#475569';
+  var pct = liveCount / count;
+  if (pct > 0.7) return '#22c55e';
+  if (pct > 0.3) return '#f59e0b';
+  return '#ef4444';
+}
+
+/* ── Map init ────────────────────────────────────────────────── */
+function initMap() {
+  if (_map) return;
+  dbg('Initialising Leaflet map...');
+  var el = document.getElementById('gpsMap');
+  if (!el) { dbgError('Map element', 'gpsMap div not found'); return; }
+
+  try {
+    el.style.position = 'relative';
+    _map = L.map('gpsMap', { preferCanvas: true }).setView(ETH_CENTER, 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap', maxZoom: 18
+    }).addTo(_map);
+
+    /* Ethiopia center flag */
+    L.marker(ETH_CENTER, {
+      icon: L.divIcon({
+        html: '<div style="font-size:22px;margin:-11px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5));">&#x1F1EA;&#x1F1F9;</div>',
+        className: '', iconSize:[22,22], iconAnchor:[11,11]
+      })
+    }).addTo(_map).bindTooltip('Ethiopia — DOTL National Fleet Tracker');
+
+    /* Debounced refresh on pan/zoom */
+    var _refreshTimer = null;
+    function _scheduleRefresh() {
+      clearTimeout(_refreshTimer);
+      _refreshTimer = setTimeout(_refreshMap, 700);
+    }
+    _map.on('moveend', _scheduleRefresh);
+    _map.on('zoomend', function() {
+      _clearAllMarkers();
+      _updateZoomLabel();
+      _scheduleRefresh();
+    });
+
+    setTimeout(function() {
+      _map.invalidateSize();
+      _mapReady = true;
+      _updateZoomLabel();
+      dbg('Map ready at zoom ' + _map.getZoom());
+      _refreshMap();
+    }, 400);
+
+    dbg('Leaflet map created');
+  } catch (e) {
+    dbgError('Map init failed', e);
+    el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#64748b;">Map unavailable</div>';
+  }
+}
+
+function invalidateMap() {
+  if (_map) {
+    _map.invalidateSize();
+    _clearAllMarkers();
+    _refreshMap();
+    dbg('Manual refresh');
+  }
+}
+
+function _updateZoomLabel() {
+  var el = document.getElementById('zoomLabel');
+  if (!el || !_map) return;
+  var z = _map.getZoom();
+  el.textContent = 'Zoom ' + z + ' (' + (z < CLUSTER_ZOOM ? 'cluster' : 'detail') + ')';
+}
+
+/* ── Clear all markers ───────────────────────────────────────── */
+function _clearAllMarkers() {
+  if (!_map) return;
+  Object.keys(_clusterMarkers).forEach(function(id) {
+    try { _map.removeLayer(_clusterMarkers[id]); } catch(_) {}
+    delete _clusterMarkers[id];
+  });
+  Object.keys(_vpMarkers).forEach(function(id) {
+    try { _map.removeLayer(_vpMarkers[id]); } catch(_) {}
+    delete _vpMarkers[id];
+  });
+}
+
+/* ── Main refresh dispatcher ─────────────────────────────────── */
+var _refreshLoading = false;
+function _refreshMap() {
+  if (!_map || !_mapReady || _refreshLoading) return;
+  _refreshLoading = true;
+  var zoom = _map.getZoom();
+  var p = zoom < CLUSTER_ZOOM ? _renderClusterMode() : _renderDetailMode();
+  p.finally(function() { _refreshLoading = false; });
+}
+
+/* ── CLUSTER MODE ────────────────────────────────────────────── */
+function _renderClusterMode() {
+  dbg('Cluster mode (zoom ' + _map.getZoom() + ') -> getFleetClusters...');
+
+  /* Remove detail markers */
+  Object.keys(_vpMarkers).forEach(function(id) {
+    try { _map.removeLayer(_vpMarkers[id]); } catch(_) {}
+    delete _vpMarkers[id];
+  });
+
+  var fn = firebase.functions().httpsCallable('getFleetClusters');
+  var payload = COMPANY_ID ? { companyId: COMPANY_ID } : {};
+
+  return fn(payload).then(function(r) {
+    if (!r.data || !r.data.ok) {
+      dbgError('getFleetClusters', 'CF returned !ok: ' + JSON.stringify(r.data));
+      return;
+    }
+    var clusters = r.data.clusters || [];
+    var total    = r.data.totalCount || 0;
+    var seen     = {};
+
+    clusters.forEach(function(c) {
+      seen[c.id] = true;
+      var radius  = _clusterRadius(c.count);
+      var color   = _clusterColor(c.count, c.liveCount || 0);
+      var tooltip = '&#x1F69B; ' + c.count + ' truck' + (c.count !== 1 ? 's' : '')
+        + (c.liveCount ? ' &middot; ' + c.liveCount + ' live' : '')
+        + '<br><small>Click to zoom in</small>';
+
+      if (_clusterMarkers[c.id]) {
+        _clusterMarkers[c.id]
+          .setLatLng([c.lat, c.lng])
+          .setRadius(radius)
+          .setStyle({ fillColor: color, color: color })
+          .setTooltipContent(tooltip);
+      } else {
+        _clusterMarkers[c.id] = L.circleMarker([c.lat, c.lng], {
+          radius      : radius,
+          fillColor   : color,
+          fillOpacity : 0.75,
+          color       : color,
+          weight      : 2,
+          opacity     : 0.9
+        }).addTo(_map)
+          .bindTooltip(tooltip, { permanent: false, direction: 'top' })
+          .on('click', (function(lat, lng) {
+            return function() {
+              _map.setView([lat, lng], Math.max(_map.getZoom() + 2, CLUSTER_ZOOM), { animate: true });
+            };
+          })(c.lat, c.lng));
+      }
+    });
+
+    /* Remove stale clusters */
+    Object.keys(_clusterMarkers).forEach(function(id) {
+      if (!seen[id]) {
+        try { _map.removeLayer(_clusterMarkers[id]); } catch(_) {}
+        delete _clusterMarkers[id];
+      }
+    });
+
+    /* Update total card from cluster aggregation */
+    if (total > 0) setCard('cTotal', total);
+    setSync('Clusters: ' + clusters.length + ' | Trucks: ' + total);
+    dbg('Cluster render: ' + clusters.length + ' cells, ' + total + ' trucks');
+    _showBanner('cluster', clusters.length, total, false);
+    renderTable();
+
+  }).catch(function(e) {
+    dbgError('getFleetClusters', e);
+    _showBanner('error', 0, 0, false, e.message);
+  });
+}
+
+/* ── DETAIL MODE ─────────────────────────────────────────────── */
+function _renderDetailMode() {
+  var b    = _map.getBounds();
+  var zoom = _map.getZoom();
+  if (!b) return Promise.resolve();
+
+  dbg('Detail mode (zoom ' + zoom + ') -> getLiveFleetViewport...');
+
+  /* Remove cluster markers */
+  Object.keys(_clusterMarkers).forEach(function(id) {
+    try { _map.removeLayer(_clusterMarkers[id]); } catch(_) {}
+    delete _clusterMarkers[id];
+  });
+
+  var fn      = firebase.functions().httpsCallable('getLiveFleetViewport');
+  var payload = {
+    swLat: b.getSouth(), swLng: b.getWest(),
+    neLat: b.getNorth(), neLng: b.getEast()
+  };
+  if (COMPANY_ID) payload.companyId = COMPANY_ID;
+
+  return fn(payload).then(function(r) {
+    if (!r.data || !r.data.ok) {
+      dbgError('getLiveFleetViewport', 'CF returned !ok');
+      return;
+    }
+    var vehicles = r.data.vehicles || [];
+    var seen     = {};
+
+    vehicles.forEach(function(v) {
+      seen[v.entityId] = true;
+      var isLive    = !v.isStale && v.status === 'LIVE';
+      var isDelayed = v.status === 'DELAYED' || (v.isStale && v.status !== 'OFFLINE');
+      var color = isLive ? '#22c55e' : isDelayed ? '#f59e0b' : '#ef4444';
+      var ring  = isLive ? ('box-shadow:0 0 0 3px ' + color + '44,0 0 10px ' + color + '66;') : '';
+
+      var icon = L.divIcon({
+        html: '<div style="width:13px;height:13px;border-radius:50%;background:' + color
+              + ';border:2px solid #fff;' + ring + '"></div>',
+        className: '', iconSize:[13,13], iconAnchor:[6,6], popupAnchor:[0,-8]
+      });
+
+      var anomalyLine = (v.anomalyStatus && v.anomalyStatus !== 'OK')
+        ? '<br><span style="color:#ef4444;font-size:10px;">&#9888; ' + esc(v.anomalyStatus) + '</span>'
+        : '';
+
+      var popup = '<div style="font-size:12px;font-family:sans-serif;min-width:140px;">'
+        + '<b>' + esc(v.truckId || v.entityId) + '</b>'
+        + '<br>Status: ' + esc(v.status || '--')
+        + '<br>Speed: ' + (v.speed != null ? Number(v.speed).toFixed(0) + ' km/h' : '--')
+        + '<br><small style="color:#64748b">'
+            + Number(v.latitude).toFixed(4) + ', ' + Number(v.longitude).toFixed(4)
+        + '</small>'
+        + anomalyLine + '</div>';
+
+      if (_vpMarkers[v.entityId]) {
+        _vpMarkers[v.entityId].setLatLng([v.latitude, v.longitude]).setIcon(icon).setPopupContent(popup);
+      } else {
+        _vpMarkers[v.entityId] = L.marker([v.latitude, v.longitude], { icon })
+          .addTo(_map).bindPopup(popup);
+      }
+    });
+
+    /* Remove out-of-viewport markers */
+    Object.keys(_vpMarkers).forEach(function(id) {
+      if (!seen[id]) {
+        try { _map.removeLayer(_vpMarkers[id]); } catch(_) {}
+        delete _vpMarkers[id];
+      }
+    });
+
+    /* Update GPS table */
+    _vpGps = {};
+    vehicles.forEach(function(v) { _vpGps[v.entityId] = v; });
+    renderTable();
+
+    var limited = r.data.limited;
+    setSync('Detail: ' + vehicles.length + ' trucks in viewport' + (limited ? ' (capped)' : ''));
+    dbg('Detail render: ' + vehicles.length + ' trucks' + (limited ? ' [capped]' : ''));
+    _showBanner('detail', vehicles.length, null, limited);
+
+  }).catch(function(e) {
+    dbg('getLiveFleetViewport error: ' + e.message);
+    if (e.message && e.message.indexOf('Viewport too large') >= 0) {
+      _showBanner('error', 0, 0, false, 'Viewport too large at this zoom. Zoom in further to see individual trucks.');
+    } else {
+      _showBanner('error', 0, 0, false, e.message);
+    }
+  });
+}
+
+/* ── Mode banner ─────────────────────────────────────────────── */
+function _showBanner(mode, count, total, capped, errMsg) {
+  var el = document.getElementById('modeBanner');
+  if (!el) return;
+  el.style.display = 'block';
+  if (mode === 'cluster') {
+    el.style.cssText = 'display:block;padding:8px 14px;border-radius:8px;border:1px solid rgba(34,197,94,.3);'
+      + 'background:rgba(34,197,94,.08);color:#4ade80;font-size:12px;font-weight:600;margin-bottom:12px;';
+    el.innerHTML = '&#x1F5FA; National view: ' + count + ' region cluster' + (count !== 1 ? 's' : '')
+      + (total ? ' &middot; ' + total + ' trucks total' : '')
+      + ' &mdash; <strong>Zoom in (level 8+) to see individual trucks</strong>';
+  } else if (mode === 'detail') {
+    el.style.cssText = 'display:block;padding:8px 14px;border-radius:8px;border:1px solid rgba(96,165,250,.3);'
+      + 'background:rgba(96,165,250,.08);color:#60a5fa;font-size:12px;font-weight:600;margin-bottom:12px;';
+    el.innerHTML = '&#x1F50D; Regional view: ' + count + ' truck' + (count !== 1 ? 's' : '') + ' in viewport'
+      + (capped ? ' <span style="color:#f59e0b;">(cap reached &mdash; zoom in further)</span>' : '');
+  } else {
+    el.style.cssText = 'display:block;padding:8px 14px;border-radius:8px;border:1px solid rgba(239,68,68,.3);'
+      + 'background:rgba(239,68,68,.08);color:#f87171;font-size:12px;font-weight:600;margin-bottom:12px;';
+    el.innerHTML = '&#x26A0; ' + esc(errMsg || 'GPS data unavailable');
+  }
+}
+
+/* ── Counters (from driver list) ─────────────────────────────── */
+function renderCounters() {
+  var online  = _drivers.filter(function(d) { return (d.status || '').toLowerCase() === 'online'; }).length;
+  var busy    = _drivers.filter(function(d) { return (d.status || '').toLowerCase() === 'busy'; }).length;
+  var offline = Math.max(0, _drivers.length - online - busy);
+  setCard('cTotal',   _drivers.length);
+  setCard('cOnline',  online);
+  setCard('cBusy',    busy);
+  setCard('cOffline', offline);
+  dbg('Counters: total=' + _drivers.length + ' online=' + online + ' busy=' + busy);
+}
+
+/* ── GPS table ───────────────────────────────────────────────── */
+function renderTable() {
+  var tbody = document.getElementById('gpsBody');
+  if (!tbody) return;
+  var zoom = _map ? _map.getZoom() : 0;
+
+  if (zoom < CLUSTER_ZOOM) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:28px;">'
+      + '&#x1F5FA; National cluster view. Zoom to level 8 or higher to see individual trucks.'
+      + '</td></tr>';
+    return;
+  }
+
+  if (!_drivers.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:28px;">'
+      + 'No drivers found. Add drivers from the Dashboard first.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = _drivers.map(function(d, i) {
+    var st   = (d.status || 'offline').toLowerCase();
+    var pCls = st === 'online' ? 'p-online' : st === 'busy' ? 'p-busy' : 'p-offline';
+    var stLbl = st.charAt(0).toUpperCase() + st.slice(1);
+
+    /* GPS: prefer viewport CF data, fall back to driver doc fields */
+    var gdata  = _vpGps[d.id] || {};
+    var lat    = gdata.latitude  || 0;
+    var lng    = gdata.longitude || 0;
+    var hasGPS = (lat !== 0 && lng !== 0);
+    var speed  = (gdata.speed != null) ? Number(gdata.speed).toFixed(0) + ' km/h' : '--';
+    var coords = hasGPS
+      ? (lat.toFixed(4) + ', ' + lng.toFixed(4))
+      : '<span style="color:#475569;font-size:10px;">No GPS in viewport</span>';
+    var liveDot = (d.online === true || gdata.status === 'LIVE')
+      ? '<span class="pulse" title="Live GPS"></span>' : '';
+
+    return '<tr>'
+      + '<td style="color:#64748b;">' + (i + 1) + '</td>'
+      + '<td style="font-weight:600;">' + esc(d.name || '--') + liveDot + '</td>'
+      + '<td style="color:#94a3b8;font-size:12px;">' + esc(d.truck || '--') + '</td>'
+      + '<td><span class="pill ' + pCls + '">' + stLbl + '</span></td>'
+      + '<td>' + speed + '</td>'
+      + '<td style="font-size:11px;color:#64748b;">' + timeAgo(d.lastSeen || null) + '</td>'
+      + '<td style="font-size:11px;">' + coords + '</td>'
+      + '<td>'
+        + (hasGPS
+          ? '<button class="map-btn" onclick="panToPos(' + lat + ',' + lng + ')">&#x1F5FA; Map</button>'
+          : '--')
+      + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+function panToPos(lat, lng) {
+  if (_map) _map.setView([lat, lng], Math.max(_map.getZoom(), 12), { animate: true });
+}
+
+/* ── Anomaly count ───────────────────────────────────────────── */
+function loadAnomalyCount() {
+  var col = db.collection('gpsAnomalies');
+  var q   = COMPANY_ID ? col.where('companyId', '==', COMPANY_ID).limit(20) : col.limit(20);
+  q.get().then(function(snap) {
+    // Exclude seed/config documents — they are not real GPS anomalies
+    var realDocs = snap.docs.filter(function(doc) {
+      return doc.data().source !== 'seed_for_ttl_config';
+    });
+    var count = realDocs.length;
+
+    setCard('anomalyCount', count);
+    var cEl = document.getElementById('anomalyCount');
+    if (cEl) cEl.style.color = count > 0 ? '#f87171' : '#34d399';
+
+    var noteEl = document.getElementById('anomalyNote');
+    if (!noteEl) return;
+
+    if (count === 0) {
+      noteEl.style.display = 'none';
+      dbg('GPS anomaly count: 0 real (' + (snap.size - count) + ' seed docs excluded)');
+      return;
+    }
+
+    // Separate recent (< 24 h) from historical
+    var now = Date.now();
+    var current = 0, historical = 0;
+    realDocs.forEach(function(doc) {
+      var d   = doc.data();
+      var ts  = d.reportedAt || d.timestamp || d.createdAt || null;
+      var age = ts ? (now - (ts.toDate ? ts.toDate() : new Date(ts)).getTime()) : Infinity;
+      if (age < 86400000) { current++; } else { historical++; }
+    });
+
+    var parts = [];
+    if (current   > 0) parts.push(current   + ' recent (<24h)');
+    if (historical > 0) parts.push(historical + ' historical');
+
+    noteEl.innerHTML =
+      '<strong>⚠️ GPS Anomalies Detected</strong> — ' + count + ' record' +
+      (count === 1 ? '' : 's') +
+      (parts.length ? ' (' + parts.join(', ') + ')' : '') +
+      '. Cause: <code>ingestGpsUpdate</code> received coordinates outside Ethiopia\'s bounds' +
+      ' (LAT 3.4–15.0°, LNG 33.0–48.0°). Records are audit data — do not delete.';
+    noteEl.style.display = 'block';
+    dbg('GPS anomaly count: ' + count + ' real (' + current + ' current, ' + historical +
+        ' historical); ' + (snap.size - count) + ' seed doc(s) excluded');
+  }).catch(function(e) {
+    dbg('Anomaly count (non-fatal): ' + e.message);
+  });
+}
+
+/* ── Firestore listeners ─────────────────────────────────────── */
+function startListeners() {
+  dbg('Starting listeners...');
+
+  /* Driver list — metadata only, not real-time GPS positions */
+  driversRef().onSnapshot(function(snap) {
+    dbg('Drivers: ' + snap.size);
+    _drivers = snap.docs.map(function(doc) {
+      var obj = { id: doc.id };
+      var data = doc.data();
+      Object.keys(data).forEach(function(k) { obj[k] = data[k]; });
+      return obj;
+    });
+    renderCounters();
+    renderTable();
+    setSync('Drivers: ' + snap.size);
+    hideLoading();
+    if (_mapReady) _refreshMap();
+  }, function(err) {
+    dbgError('Drivers listener', err);
+    ['cTotal','cOnline','cBusy','cOffline'].forEach(function(id) { setCard(id, '?'); });
+    hideLoading();
+    /* Still run the map — GPS works independently of the driver list */
+    if (_mapReady) _refreshMap();
+  });
+
+  /*
+   * NOTE: No /gpsUpdates listener attached here.
+   * Real GPS positions are stored in /gpsCurrent by ingestGpsUpdate CF.
+   * We query gpsCurrent via getLiveFleetViewport CF on each map move/zoom.
+   * A real-time Firestore listener on gpsCurrent would fan out to every
+   * connected client on every GPS write — the CF viewport pattern is the
+   * correct architecture for national-scale operations.
+   */
+
+  loadAnomalyCount();
+}
+
+/* ── Loading overlay ─────────────────────────────────────────── */
+function hideLoading() {
+  var el = document.getElementById('loadingOverlay');
+  if (!el || el.style.display === 'none') return;
+  el.classList.add('loaded');
+  setTimeout(function() { el.style.display = 'none'; }, 450);
+}
+
+/* ── Boot ────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function() {
+  dbg('DOM ready — waiting for Firebase...');
+  var attempts = 0;
+
+  function tryBoot() {
+    if (typeof db !== 'undefined' && typeof firebase !== 'undefined') {
+      dbg('Firebase ready (attempt ' + attempts + ')');
+      setTimeout(function() {
+        initMap();
+        var _authDone = false;
+        var _authUnsub = null;
+        function _onAuthReady() {
+          if (_authDone) return;
+          _authDone = true;
+          if (_authUnsub) _authUnsub();
+          startListeners();
+        }
+        _authUnsub = firebase.auth().onAuthStateChanged(_onAuthReady);
+        setTimeout(_onAuthReady, 5000);
+      }, 100);
+    } else if (attempts++ < 40) {
+      setTimeout(tryBoot, 250);
+    } else {
+      dbgError('Firebase', 'db not available after 10s');
+      hideLoading();
+      ['cTotal','cOnline','cBusy','cOffline'].forEach(function(id) { setCard(id, '?'); });
+    }
+  }
+  tryBoot();
+  setTimeout(hideLoading, 10000);
+});
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    /* Auto-reload when a new SW takes control so stale JS is never stuck in a tab */
+    navigator.serviceWorker.addEventListener('controllerchange', function() {
+      window.location.reload();
+    });
+    window.addEventListener('load', function() {
+      navigator.serviceWorker.register('/sw.js').catch(function(){});
+    });
+  }
+</script>
+
+</body>
+</html>
